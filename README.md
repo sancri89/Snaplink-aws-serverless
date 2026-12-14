@@ -32,13 +32,18 @@ CloudWatch: dashboard + error alarms ──► SNS ──► email
 
 ## Key design decisions
 
+- **Safe, unique short codes.** Codes are 7 random characters from Python's `secrets` module
+  (about 3.5 trillion combinations). A conditional write (`attribute_not_exists`) guarantees an
+  existing link is never overwritten, with up to 5 retries on a collision.
+- **URL validation.** Only `http`/`https` URLs with a real domain, up to 2,048 characters, are accepted;
+  anything else gets a clear `400` error.
 - **One database call per redirect.** The redirect function uses a single `UpdateItem` that both adds
   1 to the click counter and returns the original URL, which halves read/write cost.
 - **No junk data.** A `ConditionExpression` (`attribute_exists(short_code)`) stops unknown codes from
   creating empty items; they get a clean 404 instead.
 - **Accurate click counts.** Redirects return `302` with `Cache-Control: no-store`, so browsers don't
   cache the redirect and every click reaches the counter.
-- **Input validation.** Codes must be alphanumeric and at most 20 characters before touching the database.
+- **Redirect input validation.** Codes must be alphanumeric and at most 20 characters before touching the database.
 - **Private bucket.** S3 blocks public access; a bucket policy allows reads only from this CloudFront
   distribution via the `AWS:SourceArn` condition.
 - **Least privilege.** The Lambda role can touch only the `snaplink-links` table, with only the three
@@ -69,6 +74,7 @@ CloudWatch: dashboard + error alarms ──► SNS ──► email
 | File | Purpose |
 | --- | --- |
 | `index.html` | Front end (replace `YOUR-API-ID` with your API Gateway invoke URL) |
+| `create_link.py` | Create function for `POST /links`: validates the URL, generates the short code, saves it to DynamoDB |
 | `lambda_function.py` | Redirect function for `GET /{code}` |
 | `lambda-dynamodb-policy.json` | Least-privilege IAM policy for the Lambda role |
 | `s3-bucket-policy.json` | Bucket policy allowing only CloudFront (Origin Access Control) |
